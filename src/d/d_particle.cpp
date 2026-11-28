@@ -33,6 +33,7 @@
 
 #if DUSK_TPHD
 #include "dusk/tphd/HdAssetLayer.hpp"
+#include <dolphin/dvd.h>
 #endif
 
 #if DEBUG
@@ -1211,8 +1212,10 @@ void dPa_control_c::createCommon(void const* param_0) {
     JKRHEAP_NAME(mHeap, "dPa_control_c::mHeap");
     JUT_ASSERT(2518, mHeap != NULL);
 #if DUSK_TPHD
-    dusk::tphd::register_hd_particle_textures("common-r", (void*)param_0,
-                                              m_resHeap->getSize((void*)param_0));
+    if (DVDConvertPathToEntrynum("/res/Particle/common-r.jpc") >= 0) {
+        dusk::tphd::register_hd_particle_textures("common-r", (void*)param_0,
+                                                  m_resHeap->getSize((void*)param_0));
+    }
 #endif
     mCommonResMng = JKR_NEW_ARGS (mHeap, 0) JPAResourceManager(param_0, mHeap);
     JUT_ASSERT(2521, mCommonResMng != NULL);

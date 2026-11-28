@@ -20,6 +20,8 @@ struct LoadedMod;
 
 namespace svc {
 
+void sync_disc_overlays();
+
 template <typename T>
 class SlotMap {
 public:

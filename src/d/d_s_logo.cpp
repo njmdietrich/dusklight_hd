@@ -763,6 +763,11 @@ void dScnLogo_c::dvdWaitDraw() {
             && mEnemyItemCommand->sync()
             && preLoad_dyl())
         {
+#if TARGET_PC
+            if (mParticleCommand->getMemAddress() == nullptr) {
+                DuskLog.fatal("Could not read the startup particle archive");
+            }
+#endif
             mDoRst::setLogoScnFlag(0);
 
             #if PLATFORM_WII || PLATFORM_SHIELD
@@ -1696,7 +1701,24 @@ void dScnLogo_c::dvdDataLoad() {
     mpRubyResCommand = onMemMount("/res/Fontus/rubyres.arc");
 #endif
 
-    mParticleCommand = mDoDvdThd_toMainRam_c::create(DUSK_IF_ELSE(dusk::tphd_active() ? "/res/Particle/common-r.jpc" : PARTICLE_COM_PATH, PARTICLE_COM_PATH), 0, dComIfGp_particle_getResHeap());
+#if TARGET_PC
+    const char* particlePath = PARTICLE_COM_PATH;
+    if (dusk::tphd_active()) {
+        constexpr const char* hdParticlePath = "/res/Particle/common-r.jpc";
+        if (DVDConvertPathToEntrynum(hdParticlePath) >= 0) {
+            particlePath = hdParticlePath;
+        } else {
+            DuskLog.warn("HD startup particle archive {} is unavailable. Using {}.",
+                         hdParticlePath, particlePath);
+        }
+    }
+    mParticleCommand = mDoDvdThd_toMainRam_c::create(particlePath, 0, dComIfGp_particle_getResHeap());
+    if (mParticleCommand == nullptr) {
+        DuskLog.fatal("Could not queue startup particle archive {}", particlePath);
+    }
+#else
+    mParticleCommand = mDoDvdThd_toMainRam_c::create(PARTICLE_COM_PATH, 0, dComIfGp_particle_getResHeap());
+#endif
 
     mItemTableCommand = mDoDvdThd_toMainRam_c::create("/res/ItemTable/item_table.bin", 0, NULL);
     JUT_ASSERT(2620, mItemTableCommand != NULL);

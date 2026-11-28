@@ -11,9 +11,9 @@
 #include <string>
 #include <system_error>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
-#include <aurora/dvd.h>
 #include <aurora/texture.hpp>
 #include <borealis/io.hpp>
 #include <borealis/log.hpp>
@@ -25,6 +25,7 @@
 #include "JSystem/JKernel/JKRArchive.h"
 #include "JSystem/JKernel/JKRDecomp.h"
 #include "JSystem/JUtility/JUTTexture.h"
+#include "dusk/mods/svc/internal.hpp"
 #include "helpers/endian.h"
 #include "AddrLib.hpp"
 #include "GtxParser.hpp"
@@ -74,25 +75,12 @@ std::vector<HdArcRange>& g_arcRanges() {
     return *p;
 }
 
-struct HdOverlayEntry {
-    std::string dvdPath;
-    std::filesystem::path arcPath;
-    std::filesystem::path packPath;
-    std::filesystem::path gcPackPath;  // per-texture fallback when packPath lacks an entry
-    size_t size = 0;
-};
-
-std::list<HdOverlayEntry>& g_overlayEntries() {
-    static auto* p = new std::list<HdOverlayEntry>{};
-    return *p;
-}
+std::vector<HdOverlayEntry> g_overlayEntries;
 
 std::unordered_map<s32, HdOverlayEntry*>& g_entryNumToOverlay() {
     static auto* p = new std::unordered_map<s32, HdOverlayEntry*>{};
     return *p;
 }
-
-bool g_overlayCallbacksRegistered = false;
 
 void clear_hd_texture_registrations_locked() {
     aurora::texture::unregister_replacements(g_textureReplacementGroup());
@@ -741,10 +729,6 @@ bool should_skip_hd_arc_mount(std::string_view resPath) {
     return false;
 }
 
-bool should_register_hd_pack_for_vanilla_arc(std::string_view resPath) {
-    return resPath.starts_with("res/Layout/") || resPath == "res/FieldMap/Field0.arc";
-}
-
 std::filesystem::path fallback_path_for_arc(std::string_view resPath,
                                               const std::filesystem::path& preferred) {
     if (!resPath.starts_with("res/Layout/")) return {};
@@ -754,90 +738,18 @@ std::filesystem::path fallback_path_for_arc(std::string_view resPath,
     return sibling;
 }
 
-void* overlay_open(void* userData) {
-    auto* entry = static_cast<HdOverlayEntry*>(userData);
-    if (entry == nullptr) return nullptr;
-
-    SDL_IOStream* stream = open_stream(entry->arcPath).release();
-    if (stream == nullptr) {
-        HdLog.warn("HD overlay open failed: {} ({})",
-                   entry->arcPath.string(), SDL_GetError());
-        return nullptr;
-    }
-
-    return stream;
-}
-
-void overlay_close(void* handle) {
-    auto* stream = static_cast<SDL_IOStream*>(handle);
-    if (stream == nullptr) return;
-    SDL_CloseIO(stream);
-}
-
-int64_t overlay_read(void* handle, uint8_t* buf, size_t len) {
-    auto* stream = static_cast<SDL_IOStream*>(handle);
-    if (stream == nullptr || buf == nullptr) {
-        return -1;
-    }
-    if (len == 0) {
-        return 0;
-    }
-    const size_t got = SDL_ReadIO(stream, buf, len);
-    if (got == 0 && SDL_GetIOStatus(stream) == SDL_IO_STATUS_ERROR) {
-        return -1;
-    }
-    return static_cast<int64_t>(got);
-}
-
-int64_t overlay_seek(void* handle, int64_t offset, int32_t whence) {
-    auto* stream = static_cast<SDL_IOStream*>(handle);
-    if (stream == nullptr) {
-        return -1;
-    }
-    const Sint64 pos = SDL_SeekIO(stream, offset, static_cast<SDL_IOWhence>(whence));
-    return pos < 0 ? -1 : static_cast<int64_t>(pos);
-}
-
-void ensure_overlay_callbacks_registered() {
-    if (g_overlayCallbacksRegistered) {
-        return;
-    }
-    static constexpr AuroraOverlayCallbacks callbacks{
-        .open = overlay_open,
-        .close = overlay_close,
-        .read = overlay_read,
-        .seek = overlay_seek,
-    };
-    aurora_dvd_overlay_callbacks(&callbacks);
-    g_overlayCallbacksRegistered = true;
-}
-
-void rebuild_hd_overlay_locked() {
+void scan_hd_overlay_files() {
     if (g_contentPath.empty()) {
-        if (g_overlayCallbacksRegistered) {
-            aurora_dvd_overlay_files(nullptr, 0, nullptr);
-        }
         return;
     }
 
     std::error_code ec;
-    const auto resRoot = g_contentPath;
-    if (!std::filesystem::is_directory(resRoot, ec)) {
+    if (!std::filesystem::is_directory(g_contentPath / "res", ec)) {
         HdLog.warn("HD content path has no res directory: {}", g_contentPath.string());
         return;
     }
 
-    const s32 baseEntryCount = aurora_dvd_base_entry_count();
-    if (baseEntryCount <= 0) {
-        HdLog.warn("DVD overlay skipped because no base DVD FST is loaded yet");
-        return;
-    }
-
-    ensure_overlay_callbacks_registered();
-
-    std::vector<AuroraOverlayFile> overlayFiles;
-    std::vector<HdOverlayEntry*> overlayEntries;
-    for (std::filesystem::recursive_directory_iterator it(resRoot, ec), end;
+    for (std::filesystem::recursive_directory_iterator it(g_contentPath, ec), end;
          !ec && it != end; it.increment(ec)) {
         const bool regularFile = it->is_regular_file(ec);
         if (ec) {
@@ -847,71 +759,56 @@ void rebuild_hd_overlay_locked() {
         if (!regularFile) continue;
 
         const auto& arcPath = it->path();
-        
-        const auto rel = arcPath.lexically_relative(g_contentPath);
-        const std::string resPath = rel.generic_string();
-        if (resPath.empty()) continue;
+        const std::string resPath = arcPath.lexically_relative(g_contentPath).generic_string();
+        auto packPath = hd_pack_path_for_arc(resPath);
+        const bool texturesOnly = should_skip_hd_arc_mount(resPath);
 
-        if (should_register_hd_pack_for_vanilla_arc(resPath)) {
-            auto packPath = hd_pack_path_for_arc(resPath);
-            if (path_exists(packPath)) {
-                auto& entry = g_overlayEntries().emplace_back();
-                entry.dvdPath = "/" + resPath;
-                entry.arcPath = arcPath;
-                entry.packPath = std::move(packPath);
-
-                const s32 entryNum = DVDConvertPathToEntrynum(entry.dvdPath.c_str());
-                if (entryNum >= 0) {
-                    g_entryNumToOverlay()[entryNum] = &entry;
-                    HdLog.info("HD texture pack registered for vanilla arc: {} -> {}",
-                               entry.dvdPath, entry.packPath.string());
-                } else {
-                    HdLog.warn("HD texture pack skipped because DVD path was not found: {}",
-                               entry.dvdPath);
-                }
+        size_t size = 0;
+        if (texturesOnly) {
+            if (!path_exists(packPath)) continue;
+        } else {
+            const auto fileSize = get_file_size(arcPath);
+            if (!fileSize) {
+                HdLog.warn("HD overlay file size failed: {} ({})", arcPath.string(), SDL_GetError());
+                continue;
             }
+            size = *fileSize;
         }
 
-        if (should_skip_hd_arc_mount(resPath)) continue;
-
-        const auto fileSize = get_file_size(arcPath);
-        if (!fileSize.has_value()) {
-            HdLog.warn("HD overlay file size failed: {} ({})",
-                       arcPath.string(), SDL_GetError());
-            continue;
-        }
-
-        auto& entry = g_overlayEntries().emplace_back();
-        entry.dvdPath = "/" + resPath;
-        entry.arcPath = arcPath;
-        entry.packPath = hd_pack_path_for_arc(resPath);
-        entry.gcPackPath = fallback_path_for_arc(resPath, entry.packPath);
-        entry.size = *fileSize;
-
-        overlayFiles.push_back({
-            .fileName = entry.dvdPath.c_str(),
-            .userData = &entry,
-            .size = entry.size,
+        auto gcPackPath = texturesOnly ? std::filesystem::path{} : fallback_path_for_arc(resPath, packPath);
+        g_overlayEntries.push_back({
+            .dvdPath = "/" + resPath,
+            .arcPath = arcPath,
+            .packPath = std::move(packPath),
+            .gcPackPath = std::move(gcPackPath),
+            .size = size,
+            .texturesOnly = texturesOnly,
         });
-        overlayEntries.push_back(&entry);
     }
-
-    std::vector overlayEntryNums(overlayFiles.size(), -1);
-    aurora_dvd_overlay_files(overlayFiles.data(), overlayFiles.size(), overlayEntryNums.data());
-
-    for (size_t i = 0; i < overlayEntryNums.size() && i < overlayEntries.size(); ++i) {
-        auto* entry = overlayEntries[i];
-        if (overlayEntryNums[i] < 0) {
-            HdLog.warn("HD overlay entry was not accepted by DVD FST: {}", entry->dvdPath);
-            continue;
-        }
-        g_entryNumToOverlay()[overlayEntryNums[i]] = entry;
-    }
-
-    HdLog.info("HD DVD overlay registered {} files (arcs, .jpc and Audiores) from {}",
-               overlayFiles.size(), g_contentPath.string());
 }
 
+}  // namespace
+
+std::span<const HdOverlayEntry> hd_overlay_entries() {
+    return g_overlayEntries;
+}
+
+void update_hd_overlay_entry_numbers(std::span<const s32> hdEntries, std::span<const s32> modEntries) {
+    if (g_overlayEntries.empty()) return;
+
+    const std::unordered_set<s32> modEntryNumbers(modEntries.begin(), modEntries.end());
+    std::lock_guard lk{g_cacheMutex};
+    g_entryNumToOverlay().clear();
+    for (auto& entry : g_overlayEntries) {
+        const s32 entryNum = entry.texturesOnly ? DVDConvertPathToEntrynum(entry.dvdPath.c_str())
+                                               : hdEntries.front();
+        if (!entry.texturesOnly) {
+            hdEntries = hdEntries.subspan(1);
+        }
+        if (entryNum >= 0 && !modEntryNumbers.contains(entryNum)) {
+            g_entryNumToOverlay()[entryNum] = &entry;
+        }
+    }
 }
 
 void register_hd_particle_textures(std::string_view jpcStem, void* jpcBuffer, size_t jpcSize) {
@@ -959,15 +856,18 @@ void register_hd_particle_textures(std::string_view jpcStem, void* jpcBuffer, si
 }
 
 void set_hd_content_path(std::filesystem::path contentPath) {
-    g_contentPath = std::move(contentPath);
-    std::lock_guard lk{g_cacheMutex};
-    clear_hd_texture_registrations_locked();
-    g_mountBuffers().clear();
-    g_packCache().clear();
-    g_overlayEntries().clear();
-    g_entryNumToOverlay().clear();
-    g_arcRanges().clear();
-    rebuild_hd_overlay_locked();
+    {
+        std::lock_guard lk{g_cacheMutex};
+        g_contentPath = std::move(contentPath);
+        clear_hd_texture_registrations_locked();
+        g_mountBuffers().clear();
+        g_packCache().clear();
+        g_overlayEntries.clear();
+        g_entryNumToOverlay().clear();
+        g_arcRanges().clear();
+        scan_hd_overlay_files();
+    }
+    mods::svc::sync_disc_overlays();
     load_los_table(g_contentPath);
     HdLog.info("HD content path set to: {}",
                g_contentPath.empty() ? "(disabled)" : g_contentPath.string());

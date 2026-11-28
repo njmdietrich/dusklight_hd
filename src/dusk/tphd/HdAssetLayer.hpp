@@ -3,12 +3,27 @@
 
 #include <filesystem>
 #include <optional>
+#include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include <dolphin/types.h>
 
 namespace dusk::tphd {
+
+struct HdOverlayEntry {
+    std::string dvdPath;
+    std::filesystem::path arcPath;
+    std::filesystem::path packPath;
+    std::filesystem::path gcPackPath;
+    size_t size;
+    bool texturesOnly;
+};
+
+// The game thread submits HD files before mods, then reports the resulting DVD entry numbers.
+std::span<const HdOverlayEntry> hd_overlay_entries();
+void update_hd_overlay_entry_numbers(std::span<const s32> hdEntries, std::span<const s32> modEntries);
 
 // Configure the base directory for HD asset overrides. `contentPath` should
 // point at a Wii-U `content/` directory (the parent of `res/`). Empty path
