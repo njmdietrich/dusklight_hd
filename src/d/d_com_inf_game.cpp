@@ -2612,9 +2612,28 @@ u8 dComIfG_getNowCalcRegion() {
     return 0xFF;
 }
 
+#if TARGET_PC
+bool dComIfGp_hasLanayruBossTear() {
+    return dComIfGs_isTbox(0x33) || dComIfGs_isTbox(0x34) || dComIfGs_isTbox(0x35);
+}
+
+bool dComIfGp_canCollectLightDrop(u8 id) {
+    if (dComIfGp_getNeedLightDropNum() != LIGHT_DROP_REQUIREMENT) {
+        return true;
+    }
+
+    const u8 area = dComIfGp_getStartStageDarkArea();
+    return !dComIfGs_isSaveSwitch(13) &&
+           (area != 2 || dComIfGs_getLightDropNum(area) < LIGHT_DROP_REQUIREMENT - 1 ||
+            dComIfGp_isLanayruBossTear(id));
+}
+#endif
+
 bool dComIfGp_isLightDropMapVisible() {
     for (int i = 0; i < 3; i++) {
-        if (dComIfGs_isLightDropGetFlag(i) != FALSE && dComIfGs_getLightDropNum(i) < 16) {
+        if (dComIfGs_isLightDropGetFlag(i) != FALSE &&
+            dComIfGs_getLightDropNum(i) < LIGHT_DROP_REQUIREMENT)
+        {
             return true;
         }
     }

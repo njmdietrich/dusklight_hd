@@ -554,7 +554,7 @@ bool dMenuFmapIconDisp_c::isDrawDisp() {
 
     case 4:
         bVar1 = false;
-        if (dComIfGp_isLightDropMapVisible()) {
+        if (dComIfGp_isLightDropMapVisible() IF_DUSK(&& dComIfGp_canCollectLightDrop(mpTresData->mNo))) {
             if (dComIfGp_getStartStageDarkArea() == 2) {
                 int tres_no = mpTresData->mNo;
                 if (tres_no == 0x33 || tres_no == 0x34 || tres_no == 0x35) {

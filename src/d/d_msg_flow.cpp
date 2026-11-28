@@ -1460,6 +1460,15 @@ u16 dMsgFlow_c::query027(mesg_flow_node_branch* i_flowNode_p, fopAc_ac_c* i_spea
     if (prm0 == 0) {
         prm0 = dComIfGp_getNeedLightDropNum() & 0xFF;
     }
+#if TARGET_PC
+    else if (dComIfGp_getNeedLightDropNum() == LIGHT_DROP_REQUIREMENT) {
+        if (prm0 == 16) {
+            prm0 = LIGHT_DROP_REQUIREMENT;
+        } else if (prm0 == 15 && dComIfGp_getStartStageDarkArea() == 2) {
+            prm0 = LIGHT_DROP_REQUIREMENT - 1;
+        }
+    }
+#endif
 
     u16 ret = dComIfGs_getLightDropNum(dComIfGp_getStartStageDarkArea()) >= prm0 ? 0 : 1;
 

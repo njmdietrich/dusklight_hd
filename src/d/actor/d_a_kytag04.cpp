@@ -291,6 +291,11 @@ static int daKytag04_Create(fopAc_ac_c* i_this) {
         a_this->field_0x5ac = NULL;
 
         if (a_this->field_0x5b4 == 1) {
+#if TARGET_PC
+            if (a_this->mNeedDropNum == 16) {
+                a_this->mNeedDropNum = LIGHT_DROP_REQUIREMENT;
+            }
+#endif
             // "\nArg2 is [%d]"
             OS_REPORT("\n引数２は[%d]", a_this->mNeedDropNum);
             dComIfGp_setNeedLightDropNum(a_this->mNeedDropNum);
@@ -302,9 +307,26 @@ static int daKytag04_Create(fopAc_ac_c* i_this) {
             }
 
             if (dKy_darkworld_check()) {
+#if TARGET_PC
+                const u8 darkArea = dComIfGp_getStartStageDarkArea();
+                const u8 collected = dComIfGs_getLightDropNum(darkArea);
+                const bool needsBossTear = darkArea == 2 &&
+                                           a_this->mNeedDropNum == LIGHT_DROP_REQUIREMENT &&
+                                           !dComIfGp_hasLanayruBossTear();
+                if (needsBossTear && collected >= LIGHT_DROP_REQUIREMENT - 1) {
+                    // Older saves may already have more than eleven ordinary Tears.
+                    if (collected > LIGHT_DROP_REQUIREMENT - 1) {
+                        dComIfGs_setLightDropNum(darkArea, LIGHT_DROP_REQUIREMENT - 1);
+                    }
+                    dComIfGs_onEventBit(dSv_event_flag_c::saveBitLabels[9]);
+                }
+                if (!needsBossTear && collected >= a_this->mNeedDropNum &&
+                    (dComIfG_play_c::getLayerNo(0) == 13 || dComIfG_play_c::getLayerNo(0) == 14))
+#else
                 if (dComIfGs_getLightDropNum(dComIfGp_getStartStageDarkArea()) >=
                         dComIfGp_getNeedLightDropNum() &&
                     (dComIfG_play_c::getLayerNo(0) == 13 || dComIfG_play_c::getLayerNo(0) == 14))
+#endif
                 {
                     // "\nEmergency!! All drops collected but still in dark world, so force
                     // advance]"

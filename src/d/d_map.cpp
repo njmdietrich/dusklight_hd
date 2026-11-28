@@ -887,7 +887,7 @@ bool renderingAmap_c::isDrawIconSingle2(dTres_c::data_s const* i_data, bool para
         if (stay_type == 0) {
             bool temp_r23_2 = false;
 
-            if (dComIfGp_isLightDropMapVisible()) {
+            if (dComIfGp_isLightDropMapVisible() IF_DUSK(&& dComIfGp_canCollectLightDrop(i_data->mNo))) {
                 if (dComIfGp_getStartStageDarkArea() == 2) {
                     int temp_r3 = i_data->mNo;
                     if (temp_r3 == 0x33 || temp_r3 == 0x34 || temp_r3 == 0x35) {

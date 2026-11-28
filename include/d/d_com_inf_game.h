@@ -1232,6 +1232,14 @@ void dComIfGp_setSelectItemNum(int i_selItemIdx, s16 i_num);
 void dComIfGp_addSelectItemNum(int index, s16 num);
 void dComIfGp_calcNowRegion();
 bool dComIfGp_isLightDropMapVisible();
+#if TARGET_PC
+// The Lake Hylia boss has a different Tear ID on each twilight layer.
+inline constexpr bool dComIfGp_isLanayruBossTear(u8 id) {
+    return id >= 0x33 && id <= 0x35;
+}
+bool dComIfGp_hasLanayruBossTear();
+bool dComIfGp_canCollectLightDrop(u8 id);
+#endif
 u8 dComIfGp_getNowLevel();
 void dComIfGp_ret_wp_set(s8);
 void dComIfGp_world_dark_set(u8);

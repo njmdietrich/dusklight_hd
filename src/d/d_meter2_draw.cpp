@@ -788,9 +788,12 @@ void dMeter2Draw_c::draw() {
         f32 var_f28 = g_drawHIO.mLightDrop.mPikariScaleNormal;
         f32 var_f29 = g_drawHIO.mLightDrop.mDropPikariAnimSpeed;
 
+        const int slotCount = DUSK_IF_ELSE(
+            dComIfGp_getNeedLightDropNum() == LIGHT_DROP_REQUIREMENT ? LIGHT_DROP_REQUIREMENT : 16, 16);
+
         if (field_0x756 >= 0) {
             var_f29 = g_drawHIO.mLightDrop.mDropPikariAnimSpeed_Completed;
-            int temp_r5_2 = g_drawHIO.mLightDrop.mPikariInterval * 15;
+            int temp_r5_2 = g_drawHIO.mLightDrop.mPikariInterval * (slotCount - 1);
             if (field_0x756 <= temp_r5_2) {
                 int temp_r4 = (IF_DUSK((int))field_0x756 % g_drawHIO.mLightDrop.mPikariInterval);
                 int temp_r3_5 = IF_DUSK((int))field_0x756 / g_drawHIO.mLightDrop.mPikariInterval;
@@ -805,12 +808,12 @@ void dMeter2Draw_c::draw() {
                 int temp_r5_3 = temp_r5_2 + 1;
 
                 if (field_0x756 DUSK_IF_ELSE(< temp_r5_3 + 1, == temp_r5_3)) {
-                    if (field_0x62c[15] == 0.0f) {
+                    if (field_0x62c[slotCount - 1] == 0.0f) {
                         DUSK_IF_ELSE(field_0x756 += dusk::game_clock::original_frames(), field_0x756++);
                     }
                     var_f28 = g_drawHIO.mLightDrop.mPikariScaleComplete;
                 } else if (field_0x756 >= g_drawHIO.mLightDrop.field_0x54 + temp_r5_3) {
-                    for (int i = 0; i < 16; i++) {
+                    for (int i = 0; i < slotCount; i++) {
                         field_0x62c[i] = 18.0f - var_f29;
                         field_0x66c[i] = 18.0f - g_drawHIO.mLightDrop.mPikariLoopAnimSpeed;
                     }
@@ -822,7 +825,7 @@ void dMeter2Draw_c::draw() {
             }
         }
 
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < slotCount; i++) {
             if (field_0x66c[i] > 0.0f) {
                 drawPikari(mpSIParts[i][1], &g_drawHIO.mLightDrop.mPikariLoopBackStopFrame,
                            g_drawHIO.mLightDrop.mPikariLoopBackScale,
@@ -847,7 +850,7 @@ void dMeter2Draw_c::draw() {
             }
         }
 
-        for (int i = 0; i < 16; i++) {
+        for (int i = 0; i < slotCount; i++) {
             if (field_0x62c[i] > 0.0f) {
                 drawPikari(mpSIParts[i][1], &field_0x62c[i], var_f28,
                            g_drawHIO.mLightDrop.mDropPikariFrontOuter,
@@ -2066,6 +2069,15 @@ void dMeter2Draw_c::drawLightDrop(u8 i_num, u8 i_needNum, f32 i_posX, f32 i_posY
                                   f32 param_5, u8 param_6) {
     for (int i = 0; i < 16; i++) {
         if (mpSIParts[i][0] != NULL) {
+#if TARGET_PC
+            if (i >= LIGHT_DROP_REQUIREMENT) {
+                if (i_needNum == LIGHT_DROP_REQUIREMENT) {
+                    mpSIParts[i][0]->hide();
+                    continue;
+                }
+                mpSIParts[i][0]->show();
+            }
+#endif
             mpSIParts[i][0]->scale(g_drawHIO.mLightDrop.mDropScale,
                                    g_drawHIO.mLightDrop.mDropScale);
         } else {
@@ -2094,9 +2106,15 @@ void dMeter2Draw_c::drawLightDrop(u8 i_num, u8 i_needNum, f32 i_posX, f32 i_posY
         field_0x760 = param_6;
         field_0x756 = -1;
 
+#if TARGET_PC
+        if (i_num > 0 && i_num <= 16 && field_0x62c[i_num - 1] == 0.0f) {
+            field_0x62c[i_num - 1] = 18.0f;
+        }
+#else
         if (field_0x620[i_num + 2] == 0.0f) {
             field_0x620[i_num + 2] = 18.0f;
         }
+#endif
     }
 
     if (param_6 == 2) {

@@ -20,6 +20,7 @@ static const int MAX_EQUIPMENT = 6;
 static const int MAX_EVENTS = 256;
 static const int MAX_ITEM_SLOTS = 24;
 static const int LIGHT_DROP_STAGE = 4;
+static const int LIGHT_DROP_REQUIREMENT = DUSK_IF_ELSE(12, 16);
 static const int LETTER_INFO_BIT = 64;
 static const int MAX_INSECT_NUM = 24;
 static const int MAX_VISIBLE_HEARTPIECES = 4;

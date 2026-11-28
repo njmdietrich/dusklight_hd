@@ -99,20 +99,22 @@ void daObjDrop_c::dropGet() {
     if (mSetCollectDrop) {
         dComIfGs_onTbox(getSave());
 
-        u8 num = dComIfGs_getLightDropNum(dComIfGp_getStartStageDarkArea());
-        dComIfGs_setLightDropNum(dComIfGp_getStartStageDarkArea(), num + 1);
+        u8 need_num = dComIfGp_getNeedLightDropNum();
+        s8 area = dComIfGp_getStartStageDarkArea();
+        u8 num = dComIfGs_getLightDropNum(area);
+        IF_DUSK_BLOCK(need_num != LIGHT_DROP_REQUIREMENT || num < need_num)
+        dComIfGs_setLightDropNum(area, ++num);
+        IF_DUSK_BLOCK_END
 
-        if (dComIfGp_getStartStageDarkArea() == 2 &&
-            dComIfGs_getLightDropNum(dComIfGp_getStartStageDarkArea()) == 15)
+        if (area == 2 && num == DUSK_IF_ELSE(need_num == LIGHT_DROP_REQUIREMENT
+                                                ? LIGHT_DROP_REQUIREMENT - 1 : 15, 15))
         {
-            /* dSv_event_flag_c::F_0005 - Misc. - Gathered 14 Tears of Light in area 4 */
+            // Unlock the Lake Hylia Shadow Insect encounter.
             dComIfGs_onEventBit(dSv_event_flag_c::saveBitLabels[9]);
         }
 
-        u8 need_num = dComIfGp_getNeedLightDropNum();
-        s8 area = dComIfGp_getStartStageDarkArea();
         // "Drop of Light No%d<%d/%d> Get Area<%d>!\n"
-        OS_REPORT("光の雫No%d<%d/%d>ゲットArea<%d>！\n", getSave(), num + 1, need_num, area);
+        OS_REPORT("光の雫No%d<%d/%d>ゲットArea<%d>！\n", getSave(), num, need_num, area);
         execItemGet(dItemNo_HEART_e);
         mSetCollectDrop = false;
     }
@@ -124,6 +126,12 @@ static f32 dummy() {
 }
 
 BOOL daObjDrop_c::checkGetArea() {
+#if TARGET_PC
+    if (!dComIfGp_canCollectLightDrop(getSave())) {
+        return false;
+    }
+#endif
+
     f32 dist_to_player = current.pos.abs(daPy_getPlayerActorClass()->current.pos);
 
     if ((daPy_getPlayerActorClass()->checkCargoCarry() &&
@@ -137,10 +145,16 @@ BOOL daObjDrop_c::checkGetArea() {
 }
 
 void daObjDrop_c::checkCompleteDemo() {
+#if TARGET_PC
+    if (!dComIfGp_canCollectLightDrop(getSave())) {
+        return;
+    }
+#endif
+
     u8 need_num = dComIfGp_getNeedLightDropNum();
     u8 num = dComIfGs_getLightDropNum(dComIfGp_getStartStageDarkArea());
 
-    if (need_num - 1 == num) {
+    if (need_num - 1 == num IF_DUSK(|| (need_num == LIGHT_DROP_REQUIREMENT && num >= need_num))) {
         field_0x6ac = fpcM_ERROR_PROCESS_ID_e;
         setDemoMode(DEMOMODE_ORDER_COMPLETE_DEMO_e);
     } else {
@@ -542,7 +556,7 @@ int daObjDrop_c::actionCompleateDemo() {
         if (timer == 0) {
             u8 need_num = dComIfGp_getNeedLightDropNum();
             u8 num = dComIfGs_getLightDropNum(dComIfGp_getStartStageDarkArea());
-            if (need_num == num) {
+            if (need_num == num IF_DUSK(|| (need_num == LIGHT_DROP_REQUIREMENT && num > need_num))) {
                 fopAcM_OnStatus(this, fopAcStts_UNK_0x4000_e);
                 dComIfGs_onSaveSwitch(13);
             }
